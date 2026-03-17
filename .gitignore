@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build output
+dist/
+
+# App binaries (download separately)
+apps/*.apk
+apps/*.app
+apps/*.ipa
+apps/*.zip
+
+# Test output
+allure-results/
+allure-report/
+logs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local

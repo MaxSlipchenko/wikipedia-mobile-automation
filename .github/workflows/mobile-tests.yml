@@ -1,0 +1,139 @@
+name: Mobile Automation Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  android-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Appium
+        run: |
+          npm install -g appium
+          appium driver install uiautomator2
+
+      - name: Create AVD and start emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          script: |
+            echo "Emulator started"
+            adb devices
+
+      - name: Download Wikipedia APK
+        run: |
+          mkdir -p apps
+          # Note: Replace with actual APK download URL
+          echo "Download Wikipedia APK to apps/wikipedia.apk"
+
+      - name: Run Android tests
+        run: npm run android
+        continue-on-error: true
+
+      - name: Generate Allure report
+        if: always()
+        run: |
+          npm install -g allure-commandline
+          npm run allure:generate
+
+      - name: Upload Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-android
+          path: allure-report/
+
+      - name: Upload screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-screenshots-android
+          path: allure-results/*.png
+
+  # iOS tests run on macOS runners
+  ios-tests:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Appium
+        run: |
+          npm install -g appium
+          appium driver install xcuitest
+
+      - name: List available simulators
+        run: xcrun simctl list devices available
+
+      - name: Boot iOS Simulator
+        run: |
+          xcrun simctl boot "iPhone 15" || true
+          sleep 10
+
+      - name: Build Wikipedia iOS app
+        run: |
+          # Clone and build Wikipedia iOS
+          git clone https://github.com/wikimedia/wikipedia-ios.git /tmp/wikipedia-ios
+          cd /tmp/wikipedia-ios
+          pod install
+          xcodebuild -workspace Wikipedia.xcworkspace \
+            -scheme Wikipedia \
+            -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone 15' \
+            -derivedDataPath build \
+            build
+          # Copy .app to project
+          mkdir -p $GITHUB_WORKSPACE/apps
+          cp -r build/Build/Products/Debug-iphonesimulator/Wikipedia.app $GITHUB_WORKSPACE/apps/wikipedia.app
+        continue-on-error: true
+
+      - name: Run iOS tests
+        run: npm run ios
+        continue-on-error: true
+
+      - name: Upload Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-ios
+          path: allure-report/
